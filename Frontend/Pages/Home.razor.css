@@ -1,0 +1,20 @@
+.register-card {
+  max-width: 500px;
+  margin: 2rem auto;
+}
+
+.winner-card {
+  max-width: 600px;
+  margin: 2rem auto;
+  padding: 2rem;
+}
+
+.game-card {
+  max-width: 600px;
+  margin: 2rem auto;
+}
+
+.fixed-table { table-layout: fixed; width: 100%; }
+.fixed-table col:first-child { width: 25%; }
+.fixed-table col:last-child { width: 75%; }
+.winner-cell { text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

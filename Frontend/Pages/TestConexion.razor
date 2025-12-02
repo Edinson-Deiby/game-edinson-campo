@@ -1,0 +1,126 @@
+﻿@page "/testConexion"
+@using Frontend.Client
+@using System.Text.Json
+@inject ApiClient Api
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<h3>🎮 Información del Juego</h3>
+
+@if (error != null)
+{
+    <p style="color: red;">Error al conectar o cargar datos: **@error**</p>
+}
+else if (gameData != null)
+{
+    <div class="card p-3">
+        <h4>ID del Juego: `@gameData.Id`</h4>
+        <p>Jugador 1: **@gameData.Player1Name**</p>
+        <p>Jugador 2: **@gameData.Player2Name**</p>
+        <p>Estado: **@gameData.Status**</p>
+
+        @if (!string.IsNullOrEmpty(gameData.WinnerName))
+        {
+            <p class="text-success">Ganador: **@gameData.WinnerName**</p>
+        }
+        else if (gameData.IsPlayer1Turn)
+        {
+            <p>Turno: **@gameData.Player1Name**</p>
+        }
+        else if (gameData.IsPlayer2Turn)
+        {
+            <p>Turno: **@gameData.Player2Name**</p>
+        }
+
+        <hr />
+        <h5>Rondas Jugadas (@(gameData.Rounds?.Count ?? 0))</h5>
+        @if (gameData.Rounds != null && gameData.Rounds.Any())
+        {
+            <table class="table table-striped">
+                <thead>
+                    <tr>
+                        <th>Ronda #</th>
+                        <th>Jugador 1 Movimiento</th>
+                        <th>Jugador 2 Movimiento</th>
+                        <th>Resultado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var round in gameData.Rounds)
+                    {
+                        <tr>
+                            <td>@round.Number</td>
+                            <td>@round.Player1Move</td>
+                            <td>@round.Player2Move</td>
+                            <td>@round.Result</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <p>Aún no hay rondas jugadas.</p>
+        }
+    </div>
+
+    @* Opcional: Mostrar el JSON crudo para depuración *@
+    <details>
+        <summary>Ver JSON Completo (Depuración)</summary>
+        <pre style="background-color: #f7f7f7; padding: 10px;">@jsonResponse</pre>
+    </details>
+}
+else
+{
+    <p>Cargando datos o no se encontraron datos para el ID proporcionado.</p>
+}
+
+
+@code {
+    // 1. Declarar la variable con el TIPO CORRECTO: GameResponse
+    private GameResponse? gameData;
+    private string? error;
+    // Opcional: para mostrar el JSON sin procesar para depuración
+    private string? jsonResponse;
+
+    // Se mantiene la variable 'some' si la necesitas, pero ya no se usa para el JSON
+    private string? some = "algo";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        try
+        {
+            // La llamada a la API ahora devuelve directamente el objeto GameResponse
+            var response = await Api.GamesGETAsync(new Guid("035FF441-2B41-4B20-BBF6-330B5AA2EA35"));
+
+            if (response != null)
+            {
+                gameData = response;
+                // Si quieres mostrar el JSON, necesitas re-serializar el objeto C#
+                // Usamos System.Text.Json para esto, configurando indentación para verlo mejor.
+                jsonResponse = JsonSerializer.Serialize(gameData, new JsonSerializerOptions { WriteIndented = true });
+            }
+            else
+            {
+                error = "La respuesta de la API fue nula (juego no encontrado o error en el servidor).";
+            }
+
+            // Forzar una actualización de la UI si no ocurre automáticamente (aunque Blazor usualmente lo hace)
+            StateHasChanged();
+        }
+        catch (ApiException ex)
+        {
+            // Capturar la excepción de NSwag/API Client
+            error = $"Error HTTP {ex.StatusCode}: {ex.Message}. Respuesta: {ex.Response?.Substring(0, Math.Min(ex.Response.Length, 100))}";
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

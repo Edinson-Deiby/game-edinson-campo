@@ -1,0 +1,187 @@
+﻿@page "/counter"
+@using Frontend.Client
+@inject ApiClient Api
+@inject IJSRuntime JS
+
+<PageTitle>Piedra, Papel o Tijera</PageTitle>
+
+@if (currentState == AppState.Register)
+{
+    <div class="card p-4 shadow-sm" style="max-width: 500px; margin: 2rem auto;">
+        <h3 class="text-center mb-4">Por favor registre los jugadores</h3>
+        <div class="mb-3">
+            <label class="form-label">Jugador 1 (Nombre Completo)</label>
+            <input @bind="player1Name" class="form-control" placeholder="Ej: Ana García" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label">Jugador 2 (Nombre Completo)</label>
+            <input @bind="player2Name" class="form-control" placeholder="Ej: Luis Pérez" />
+        </div>
+        <button class="btn btn-success w-100" @onclick="StartNewGame" disabled="@(string.IsNullOrWhiteSpace(player1Name) || string.IsNullOrWhiteSpace(player2Name))">
+            Iniciar Batalla
+        </button>
+    </div>
+}
+else if (currentGame != null)
+{
+    var game = currentGame;
+
+    @if (game.Status == GameStatus._1) // Finished
+    {
+        <div class="alert alert-success text-center" style="max-width: 600px; margin: 2rem auto; padding: 2rem;">
+            <h4>🎉 ¡Tenemos un Ganador!</h4>
+            <p class="fs-5"><strong>@game.WinnerName</strong> es el nuevo campeón!!!</p>
+            <div class="mt-3">
+                <button class="btn btn-secondary mx-2" @onclick="() => PlayAgain(game.Id)">Revancha</button>
+                <button class="btn btn-outline-secondary" @onclick="ResetToRegister">Nuevo Juego</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card p-4 shadow-sm" style="max-width: 600px; margin: 2rem auto;">                        
+            <h4 class="text-center">Ronda @((game.Rounds?.Count == 0) ? 1 : (game.Rounds?.Count ?? 1))</h4>
+            @if (game.IsPlayer1Turn)
+            {
+                <p class="text-center lead">Jugador 1 (<strong>@game.Player1Name</strong>), seleccione movimiento:</p>
+                <div class="d-flex justify-content-center gap-2 mt-3">
+                    <button class="btn btn-outline-primary" @onclick="() => SubmitMove(game.Id, game.PlayerId1, 0)">Piedra</button>
+                    <button class="btn btn-outline-primary" @onclick="() => SubmitMove(game.Id, game.PlayerId1, 1)">Papel</button>
+                    <button class="btn btn-outline-primary" @onclick="() => SubmitMove(game.Id, game.PlayerId1, 2)">Tijera</button>
+                </div>
+            }
+            else if (game.IsPlayer2Turn)
+            {                 
+                <p class="text-center lead">Jugador 2 (<strong>@game.Player2Name</strong>), seleccione movimiento:</p>
+                <div class="d-flex justify-content-center gap-2 mt-3">
+                    <button class="btn btn-outline-primary" @onclick="() => SubmitMove(game.Id, game.PlayerId2, 0)">Piedra</button>
+                    <button class="btn btn-outline-primary" @onclick="() => SubmitMove(game.Id, game.PlayerId2, 1)">Papel</button>
+                    <button class="btn btn-outline-primary" @onclick="() => SubmitMove(game.Id, game.PlayerId2, 2)">Tijera</button>
+                </div>
+            }
+
+            @if (game.Rounds?.Any() == true)
+            {
+                <hr class="my-4" />
+                <h5 class="text-center">Resultado Parcial</h5>
+                <table class="table table-sm">
+                    <thead>
+                        <tr>
+                            <th>Ronda</th>
+                            <th>Ganador</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var r in game.Rounds)
+                        {
+                            <tr>
+                                <td>@r.Number</td>
+                                <td>
+                                    @switch (r.Result)
+                                    {
+                                        case "Player1":
+                                            @game.Player1Name
+                                            ; break;
+                                        case "Player2":
+                                            @game.Player2Name
+                                            ; break;
+                                        case "Tie":
+                                            <span class="text-muted">Empate</span>
+                                            ; break;
+                                        default:
+                                            <span class="text-muted">En progreso</span>
+                                            ; break;
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            }
+        </div>
+    }
+}
+
+@code {
+    private enum AppState { Register, Playing }
+    private AppState currentState = AppState.Register;
+    private string player1Name = "";
+    private string player2Name = "";
+    private GameResponse? currentGame;
+    
+    private async Task StartNewGame()
+    {
+        try
+        {
+            var request = new CreateGameRequest
+            {
+                Player1Name = player1Name.Trim(),
+                Player2Name = player2Name.Trim()
+            };
+            currentGame = await Api.GamesPOSTAsync(request);
+            currentState = AppState.Playing;
+        }
+        catch (ApiException ex)
+        {
+            await ShowError($"Error al crear el juego: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            await ShowError($"Error: {ex.Message}");
+        }
+    }
+
+    private async Task SubmitMove(Guid gameId, Guid playerId, int moveValue)
+    {
+        try
+        {
+            var request = new SubmitMoveRequest
+            {
+                PlayerId = playerId,
+                Move = (Move)moveValue                 
+            };
+            currentGame = await Api.MovesAsync(gameId, request);
+        }
+        catch (ApiException ex)
+        {
+            await ShowError($"Error al enviar movimiento: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            await ShowError($"Error: {ex.Message}");
+        }
+    }
+
+    private async Task PlayAgain(Guid gameId)
+    {
+        try
+        {
+            if (currentGame != null)
+            {
+                var request = new CreateGameRequest
+                {
+                    Player1Name = currentGame.Player1Name,
+                    Player2Name = currentGame.Player2Name
+                };
+                currentGame = await Api.GamesPOSTAsync(request);
+            }
+        }
+        catch (Exception ex)
+        {
+            await ShowError($"Error al iniciar revancha: {ex.Message}");
+        }
+    }
+
+    private void ResetToRegister()
+    {
+        currentState = AppState.Register;
+        player1Name = "";
+        player2Name = "";
+        currentGame = null;
+    }
+
+    private async Task ShowError(string message)
+    {
+        await JS.InvokeVoidAsync("alert", message);
+    }
+}
